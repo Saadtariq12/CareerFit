@@ -44,9 +44,10 @@ export default function LandingPage() {
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
+            {/* Legacy Passport Google OAuth - no longer used after migration to Google Identity Services */}
             {/* A full-page redirect, not an axios call: the OAuth handshake has
                 to happen in the browser's top-level navigation. */}
-            <a
+            {/* <a
               href={`${API_URL}/auth/google`}
               className="inline-flex items-center gap-2.5 rounded bg-teal px-5 py-3 text-sm font-medium text-paper transition-colors hover:bg-teal-deep"
             >
@@ -57,7 +58,7 @@ export default function LandingPage() {
                 />
               </svg>
               Continue with Google
-            </a>
+            </a> */}
 
             <Link
               to="/signup"

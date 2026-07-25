@@ -3,8 +3,6 @@ import { upload_resume, find_recruiter } from "../controllers/job_seeker.control
 import { isJobSeeker, verifyJWT } from "../middlewares/auth.middleware.js";
 import multer from "multer";
 
-// Files are held in memory and streamed straight to Cloudinary. Writing to
-// local disk does not survive a redeploy on an ephemeral filesystem host.
 const storage = multer.memoryStorage();
 
 const upload = multer({

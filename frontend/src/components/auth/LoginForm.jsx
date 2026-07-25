@@ -4,9 +4,10 @@ import Input from "../common/Input";
 import { InlineError } from "../common/States";
 import { useAuth } from "../../contexts/AuthContext";
 import { getErrorMessage } from "../../api/axiosInstance";
+import { GoogleLogin } from "@react-oauth/google";
 
 export default function LoginForm({ onSuccess }) {
-  const { login } = useAuth();
+  const { login, googleLogin } = useAuth();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -51,6 +52,29 @@ export default function LoginForm({ onSuccess }) {
       <Button type="submit" loading={submitting} className="mt-1 w-full">
         Log in
       </Button>
+      <div className="relative my-2">
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t"></div>
+        </div>
+
+        <div className="relative flex justify-center text-sm">
+          <span className="bg-white px-2">OR</span>
+        </div>
+      </div>
+
+      <GoogleLogin
+        onSuccess={async (credentialResponse) => {
+          try {
+            const user = await googleLogin(credentialResponse.credential);
+            onSuccess?.(user);
+          } catch (err) {
+            setError(getErrorMessage(err, "Google login failed."));
+          }
+        }}
+        onError={() => {
+          setError("Google Sign-In failed.");
+        }}
+      />
     </form>
   );
 }

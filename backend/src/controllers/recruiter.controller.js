@@ -16,10 +16,7 @@ import {
 import dotenv from "dotenv";
 dotenv.config();
 
-// See job_seeker.controller.js: Gemini's free tier allows 20 generate_content
-// calls per DAY, so an unbounded fan-out here would exhaust the quota in one
-// search and break resume upload for everyone.
-const AI_RANKING_LIMIT = Number(process.env.AI_RANKING_LIMIT) || 3;
+const AI_RANKING_LIMIT = 5;
 
 async function getEmbedding(text, isQuery = false) {
   const response = await embedContent({
@@ -67,8 +64,6 @@ async function getAICandidateRanking(candidateSkills, recruiterSkills, jobTitle,
 
 const search_employees = asyncHandler(async (req, res) => {
   const { skills_req, company_name, job_title, experience_required, job_description } = req.body;
-
-  // Validate required fields
   if (!skills_req || !Array.isArray(skills_req) || skills_req.length === 0) {
     throw new APIError(
       400,
@@ -159,16 +154,14 @@ const search_employees = asyncHandler(async (req, res) => {
         skillMatchPercentage: skillMatchPercentage,
         finalScore: finalScore,
         recommendation: recommendation,
-        // The AI step below reads these back off the object; omitting them
-        // throws on candidate.matchedSkills.concat(...) for every match.
         matchedSkills: matchedSkills,
         missingSkills: missingSkills,
         atsScore: atsScore,
         resume: candidate.resume || null,
-        aiScore: null,
-        aiExplanation: null,
-        aiStrengths: null,
-        aiMissingSkills: null,
+        // aiScore: null,
+        // aiExplanation: null,
+        // aiStrengths: null,
+        // aiMissingSkills: null,
       });
     }
   }
@@ -219,8 +212,6 @@ const search_employees = asyncHandler(async (req, res) => {
     })
   );
 
-  // Rank by AI score where we have one, falling back to the weighted final
-  // score so candidates whose AI call failed still sort sensibly.
   scoredCandidates.sort((a, b) => {
     const aRank = a.aiScore ?? a.finalScore;
     const bRank = b.aiScore ?? b.finalScore;

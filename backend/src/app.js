@@ -1,9 +1,10 @@
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
-import session from "express-session";
+// Legacy Passport Google OAuth - no longer used after migration to Google Identity Services
+// import session from "express-session";
 import dotenv from "dotenv";
-import passport from "./config/passport.js";
+// import passport from "./config/passport.js";
 
 // Loaded here, not just in index.js: ES module imports run before index.js's
 // own dotenv.config() call, so without this the config below would read an
@@ -46,22 +47,8 @@ app.use(express.urlencoded({ extended: true, limit: "16kb" }));
 app.use(express.static("public"));
 app.use(cookieParser());
 
-// Configure express-session for Passport.js
-// Session is required for Passport to store user information temporarily during OAuth flow
-app.use(
-  session({
-    secret: process.env.SESSION_SECRET || "your-secret-key", // Secret for session encryption
-    resave: false, // Don't save session if unmodified
-    saveUninitialized: false, // Don't create session until something stored
-    cookie: {
-      secure: false, // Set to true in production with HTTPS
-      maxAge: 24 * 60 * 60 * 1000, // 24 hours
-    },
-  })
-);
-
 import userRouter from "./routers/user.routes.js";
-app.use("/api/v1/user", userRouter); // when /api/v1/users, pass onto userRouter(its path is defined)
+app.use("/api/v1/user", userRouter);
 
 import jobSeeker from "./routers/job_seeker.routes.js";
 app.use("/findJob", jobSeeker);
@@ -69,13 +56,8 @@ app.use("/findJob", jobSeeker);
 import recruiter from "./routers/recruiter.routes.js";
 app.use("/recruit", recruiter);
 
-app.use(passport.initialize());
-app.use(passport.session());
-import googleAuthRouter from "./routers/googleAuth.routes.js";
-app.use("/auth", googleAuthRouter);
 
-// No route matched. Express's built-in 404 replies with HTML, so a typo'd path
-// would reach the frontend as an unparseable page rather than an error object.
+
 app.use((req, res) => {
   res.status(404).json({
     success: false,

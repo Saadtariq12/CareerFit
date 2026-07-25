@@ -9,7 +9,8 @@ import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
 import RolePage from "./pages/RolePage";
-import AuthCallbackPage from "./pages/AuthCallbackPage";
+// Legacy Passport Google OAuth - no longer used after migration to Google Identity Services
+// import AuthCallbackPage from "./pages/AuthCallbackPage";
 import CandidateDashboard from "./pages/CandidateDashboard";
 import JobResultsPage from "./pages/JobResultsPage";
 import HRDashboard from "./pages/HRDashboard";
@@ -17,7 +18,9 @@ import HRMatchesPage from "./pages/HRMatchesPage";
 
 // The landing, auth and callback screens carry their own layout; the signed-in
 // app gets the shared chrome.
-const BARE_ROUTES = ["/", "/login", "/signup", "/role", "/auth/callback"];
+// Legacy Passport Google OAuth - no longer used after migration to Google Identity Services
+// const BARE_ROUTES = ["/", "/login", "/signup", "/role", "/auth/callback"];
+const BARE_ROUTES = ["/", "/login", "/signup", "/role"];
 
 function Shell({ children }) {
   const { user } = useAuth();
@@ -43,7 +46,8 @@ function AppRoutes() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/role" element={<RolePage />} />
-        <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        {/* Legacy Passport Google OAuth - no longer used after migration to Google Identity Services */}
+        {/* <Route path="/auth/callback" element={<AuthCallbackPage />} /> */}
 
         <Route
           path="/candidate"

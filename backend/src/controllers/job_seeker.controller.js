@@ -20,10 +20,7 @@ import { calculateATSScore } from "../utils/atsCalculator.js";
 import { generateContent, embedContent } from "../utils/gemini.js";
 dotenv.config();
 
-// How many matches get an AI explanation. Kept low because Gemini's free tier
-// allows 20 generate_content calls per DAY: a single unbounded search would
-// exhaust it and take resume upload down with it. Raise it once billing is on.
-const AI_RANKING_LIMIT = Number(process.env.AI_RANKING_LIMIT) || 3;
+const AI_RANKING_LIMIT = 4;
 
 
 async function getDocumentEmbedding(text) {
@@ -37,11 +34,6 @@ async function getDocumentEmbedding(text) {
   return response.embeddings[0].values;
 }
 
-// Fallback only. pdfreader emits one item per glyph on many PDFs, so joining
-// items with a space produces "S A R A  C H E N" — which an LLM can still read
-// but every regex and keyword check silently fails on. Glyphs are therefore
-// joined with no separator, and a space is inserted only where the x-gap shows
-// a real word break.
 const parseWithPdfReader = (buffer) =>
   new Promise((resolve, reject) => {
     const rows = {};
@@ -78,8 +70,7 @@ const parsePdfText = async (buffer) => {
   try {
     const { default: pdfParse } = await import("pdf-parse/lib/pdf-parse.js");
     const { text } = await pdfParse(buffer);
-    // A near-empty result means a scanned/image PDF, or a layout pdf-parse could
-    // not follow. Worth a second opinion before giving up.
+
     if (text && text.trim().length > 100) return text;
   } catch {
     // fall through to the reader below
@@ -115,10 +106,6 @@ const upload_resume = asyncHandler(async (req, res) => {
       uploadedAt: new Date()
     };
 
-    // STEP 1: Extract categorized skills using deterministic Gemini prompt
-    // Temperature = 0 for deterministic output
-    // Response MIME Type = application/json for structured output
-    // Strict schema to ensure consistent categorization
     const response = await generateContent({
       contents: `You are an expert ATS (Applicant Tracking System) parser. Analyze the following resume text and extract technical skills ONLY.
 
@@ -159,8 +146,6 @@ Return JSON in this exact format:
         responseMimeType: "application/json",
         responseSchema: {
           type: "OBJECT",
-          // Without `required`, smaller models happily omit categories entirely
-          // and the extraction silently loses frameworks, databases and cloud.
           required: [
             "languages",
             "frameworks",
@@ -234,13 +219,7 @@ Return JSON in this exact format:
     );
   } catch (error) {
     console.error("Resume processing failed:", error);
-    // Deliberate APIErrors (bad file type, storage not configured) already carry
-    // the right status and message; re-labelling them as an AI failure would
-    // report the wrong cause to the user.
     if (error instanceof APIError) throw error;
-
-    // Gemini's free tier allows only 20 generate_content calls per day. Hiding
-    // that behind a generic 500 sends people hunting for a bug that isn't there.
     if (error?.status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(error?.message || "")) {
       throw new APIError(
         429,
@@ -344,7 +323,6 @@ const find_recruiter = asyncHandler(async (req, res) => {
       normalizedRecruiterSkills
     );
 
-    // Calculate match percentage
     const matchPercentage = calculateMatchPercentage(
       matchedSkills.length,
       normalizedRecruiterSkills.length
@@ -358,15 +336,13 @@ const find_recruiter = asyncHandler(async (req, res) => {
         job_description: recruiterData.job_description,
         email: recruiterData.userDetails.email,
         matchPercentage: matchPercentage,
-        // The AI step below reads these back off the object; omitting them
-        // throws on recruiter.matchedSkills.concat(...) for every match.
         matchedSkills: matchedSkills,
         missingSkills: missingSkills,
         createdAt: recruiterData.createdAt,
-        aiScore: null,
-        aiExplanation: null,
-        aiStrengths: null,
-        aiMissingSkills: null,
+        // aiScore: null,
+        // aiExplanation: null,
+        // aiStrengths: null,
+        // aiMissingSkills: null,
       });
     }
   }
@@ -382,10 +358,6 @@ const find_recruiter = asyncHandler(async (req, res) => {
     return new Date(b.createdAt) - new Date(a.createdAt);
   });
 
-  // One Gemini call per match. At 20 that is the entire free-tier daily
-  // allowance (20 generate_content calls) in a single search, which then breaks
-  // resume upload for the rest of the day. Only the top few benefit from an AI
-  // explanation anyway — the rest are already ranked by skill match.
   const topRecruiters = scoredRecruiters.slice(0, AI_RANKING_LIMIT);
 
   // Scored concurrently: sequential Gemini calls made this endpoint take
@@ -407,8 +379,6 @@ const find_recruiter = asyncHandler(async (req, res) => {
     })
   );
 
-  // Rank by AI score where we have one, falling back to the skill-match
-  // percentage so recruiters whose AI call failed still sort sensibly.
   scoredRecruiters.sort((a, b) => {
     const aRank = a.aiScore ?? a.matchPercentage;
     const bRank = b.aiScore ?? b.matchPercentage;

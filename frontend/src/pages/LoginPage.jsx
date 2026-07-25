@@ -9,27 +9,29 @@ import logo from "../assets/logo.svg";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
+// Legacy Passport Google OAuth - no longer used after migration to Google Identity Services
 // The OAuth callback redirects here with ?error=... when the handshake fails.
-const OAUTH_ERRORS = {
-  google_auth_failed:
-    "Google sign-in did not complete. Try again, or use your email and password.",
-  google_not_configured:
-    "Google sign-in is not configured on this server. Use your email and password.",
-  server_error: "Something went wrong on our end during Google sign-in.",
-};
+// const OAUTH_ERRORS = {
+//   google_auth_failed:
+//     "Google sign-in did not complete. Try again, or use your email and password.",
+//   google_not_configured:
+//     "Google sign-in is not configured on this server. Use your email and password.",
+//   server_error: "Something went wrong on our end during Google sign-in.",
+// };
 
 export default function LoginPage() {
   const { user, bootstrapping, sessionExpired, dismissSessionExpired } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [oauthError, setOauthError] = useState("");
+  // Legacy Passport Google OAuth - no longer used after migration to Google Identity Services
+  // const [oauthError, setOauthError] = useState("");
 
-  useEffect(() => {
-    const code = params.get("error");
-    if (code) {
-      setOauthError(OAUTH_ERRORS[code] ?? "Sign-in failed. Please try again.");
-    }
-  }, [params]);
+  // useEffect(() => {
+  //   const code = params.get("error");
+  //   if (code) {
+  //     setOauthError(OAUTH_ERRORS[code] ?? "Sign-in failed. Please try again.");
+  //   }
+  // }, [params]);
 
   if (bootstrapping) return <Loader label="Loading" />;
 
@@ -68,11 +70,12 @@ export default function LoginPage() {
         </div>
       )}
 
-      {oauthError && (
+      {/* Legacy Passport Google OAuth - no longer used after migration to Google Identity Services */}
+      {/* {oauthError && (
         <div className="mt-6">
           <InlineError message={oauthError} />
         </div>
-      )}
+      )} */}
 
       <div className="mt-8">
         <LoginForm onSuccess={handleSuccess} />
@@ -84,7 +87,8 @@ export default function LoginPage() {
         <span className="h-px flex-1 bg-hairline" />
       </div>
 
-      <a
+      {/* Legacy Passport Google OAuth - no longer used after migration to Google Identity Services */}
+      {/* <a
         href={`${API_URL}/auth/google`}
         className="flex items-center justify-center gap-2.5 rounded border border-hairline px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink"
       >
@@ -95,7 +99,7 @@ export default function LoginPage() {
           />
         </svg>
         Continue with Google
-      </a>
+      </a> */}
 
       <p className="mt-8 text-sm text-muted">
         No account?{" "}

@@ -5,6 +5,7 @@ import api, {
   getErrorMessage,
 } from "../api/axiosInstance";
 
+import { googleLogout } from "@react-oauth/google";
 const AuthContext = createContext(null);
 
 export const useAuth = () => {
@@ -27,7 +28,7 @@ export function AuthProvider({ children }) {
   };
 
   const fetchMe = async () => {
-    const res = await api.get("/auth/me");
+    const res = await api.get("/api/v1/user/me");
     const me = res.data?.data;
     setUser(me);
     return me;
@@ -95,13 +96,14 @@ export function AuthProvider({ children }) {
     return created;
   };
 
+  // Legacy Passport Google OAuth - no longer used after migration to Google Identity Services
   // Used by the Google callback page, which receives the access token in the
   // query string (the refresh token arrives separately as an httpOnly cookie).
-  const adoptAccessToken = async (token) => {
-    setAccessToken(token);
-    setSessionExpired(false);
-    return fetchMe();
-  };
+  // const adoptAccessToken = async (token) => {
+  //   setAccessToken(token);
+  //   setSessionExpired(false);
+  //   return fetchMe();
+  // };
 
   const chooseRole = async (role) => {
     // Must be exactly "job seeker" (with the space) or "recruiter" — the User
@@ -118,8 +120,23 @@ export function AuthProvider({ children }) {
       // Even if the call fails, drop local state: staying "logged in" in the UI
       // after the user asked to leave is worse than a failed server call.
     } finally {
+      googleLogout();
       clearSession();
     }
+  };
+
+  const googleLogin = async (credential) => {
+    const res = await api.post("/api/v1/user/google-login", {
+      credential,
+    });
+
+    setAccessToken(res.data?.data?.accessToken);
+    setSessionExpired(false);
+
+    const me = res.data?.data?.user;
+    setUser(me);
+
+    return me;
   };
 
   const value = useMemo(
@@ -130,8 +147,10 @@ export function AuthProvider({ children }) {
       dismissSessionExpired: () => setSessionExpired(false),
       isAuthenticated: Boolean(user),
       login,
+      googleLogin,
       register,
-      adoptAccessToken,
+      // Legacy Passport Google OAuth - no longer used after migration to Google Identity Services
+      // adoptAccessToken,
       chooseRole,
       logout,
       refreshUser: fetchMe,

@@ -3,15 +3,10 @@ import { User } from "../models/user.model.js";
 import { APIError } from "../utils/APIerror.js";
 import { APIresponse } from "../utils/APIresponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { OAuth2Client } from "google-auth-library";
 
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const isProduction = process.env.NODE_ENV === "production";
-
-// The refresh token is the only thing that lives in a cookie. The access token
-// is returned in the body and held in memory by the frontend: verifyJWT prefers
-// a cookie over the Authorization header, so a stale access-token cookie would
-// shadow a freshly refreshed Bearer token and cause 401 loops.
-// SameSite=None is required for a frontend on a different domain, and browsers
-// only accept it alongside Secure.
 const refreshCookieOptions = {
   httpOnly: true,
   secure: isProduction,
@@ -24,8 +19,6 @@ const AccessAndRefreshTokens = async (userID) => {
   const user = await User.findById(userID);
   const accessToken = user.generateAccessToken();
   const refreshToken = user.generateRefreshToken();
-  // Persisted so refresh can be verified against the stored value and so logout
-  // can genuinely invalidate the session.
   await User.findByIdAndUpdate(user._id, { refreshToken }, { new: true });
   return { accessToken, refreshToken };
 };
@@ -97,8 +90,7 @@ const login = asyncHandler(async (req, res) => {
     );
 });
 
-// Exchanges the httpOnly refresh cookie for a new access token, so a browser
-// refresh does not force the user to log in again.
+
 const refreshAccessToken = asyncHandler(async (req, res) => {
   const incomingRefreshToken = req.cookies?.refreshToken;
   if (!incomingRefreshToken) {
@@ -116,8 +108,6 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
   }
 
   const user = await User.findById(decodedToken?._id);
-  // Comparing against the stored token is what makes logout effective: once
-  // logout clears it, a cookie that is still valid by signature is refused.
   if (!user || user.refreshToken !== incomingRefreshToken) {
     throw new APIError(401, "Your session has expired. Please log in again.");
   }
@@ -177,9 +167,71 @@ const logoutUser = asyncHandler(async (req, res) => {
     .json(new APIresponse(200, "User logged out successfully", {}));
 });
 
+const googleLogin = asyncHandler(async (req, res) => {
+  const { credential } = req.body;
+
+  if (!credential) {
+    throw new APIError(400, "Google credential is required");
+  }
+
+  let payload;
+
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+
+    payload = ticket.getPayload();
+  } catch (error) {
+    throw new APIError(401, "Invalid Google token");
+  }
+
+  const { email, name, picture, email_verified } = payload;
+
+  if (!email_verified) {
+    throw new APIError(401, "Google account is not verified");
+  }
+
+  let user = await User.findOne({ email });
+
+  if (!user) {
+    let username = name.replace(/\s+/g, "").toLowerCase();
+
+    const usernameExists = await User.findOne({ username });
+
+    if (usernameExists) {
+      username = `${username}${Date.now()}`;
+    }
+
+    user = await User.create({
+      email,
+      username,
+      provider: "google",
+    });
+  }
+
+  const { accessToken, refreshToken } = await AccessAndRefreshTokens(user._id);
+
+  const safeUser = user.toObject();
+
+  delete safeUser.password;
+  delete safeUser.refreshToken;
+
+  return res
+    .status(200)
+    .cookie("refreshToken", refreshToken, refreshCookieOptions)
+    .json(
+      new APIresponse(200, "Google login successful", {
+        user: safeUser,
+        accessToken,
+      }),
+    );
+});
 export {
   registerUser,
   login,
+  googleLogin,
   refreshAccessToken,
   choose_role,
   getCurrentUser,
