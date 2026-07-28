@@ -1,3 +1,4 @@
+import { useState } from "react";
 import MatchMeter from "../common/MatchMeter";
 import { SkillChip } from "./SkillsList";
 
@@ -13,6 +14,25 @@ export default function JobRecommendationCard({ match }) {
     aiExplanation,
   } = match;
 
+  // State for expanding/collapsing job description
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  // Character limit for truncation
+  const DESCRIPTION_LIMIT = 200;
+
+  // Check if description needs truncation
+  const needsTruncation = job_description && job_description.length > DESCRIPTION_LIMIT;
+
+  // Show truncated description with ellipsis
+  const truncatedDescription = needsTruncation
+    ? job_description.slice(0, DESCRIPTION_LIMIT) + "..."
+    : job_description;
+
+  // Toggle full description
+  const toggleDescription = () => {
+    setIsExpanded((prev) => !prev);
+  };
+
   // There is no in-app apply endpoint; email is the real mechanism, so the
   // primary action is a pre-filled mailto.
   const mailto = `mailto:${email}?subject=${encodeURIComponent(
@@ -27,9 +47,22 @@ export default function JobRecommendationCard({ match }) {
           <h3 className="display mt-1 text-lg">{jobTitle}</h3>
 
           {job_description && (
-            <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">
-              {job_description}
-            </p>
+            <>
+              {/* Show truncated or full description based on expanded state */}
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                {isExpanded || !needsTruncation ? job_description : truncatedDescription}
+              </p>
+
+              {/* Show More / Show Less link - only if truncation is needed */}
+              {needsTruncation && (
+                <button
+                  onClick={toggleDescription}
+                  className="mt-1 text-sm text-teal underline-offset-4 hover:underline cursor-pointer"
+                >
+                  {isExpanded ? "Show Less" : "Show More"}
+                </button>
+              )}
+            </>
           )}
 
           {/* Best-effort: the Gemini call can fail and return nothing. */}

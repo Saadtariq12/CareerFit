@@ -246,15 +246,15 @@ async function getAICompatibilityScore(candidateSkills, recruiterSkills, jobTitl
     const prompt = `
       You are an expert HR recruiter. Evaluate the compatibility between a candidate and a job.
       
-      Candidate Skills: ${candidateSkills.join(', ')}
-      Recruiter Required Skills: ${recruiterSkills.join(', ')}
+      Candidate Skills: ${candidateSkills.join(", ")}
+      Recruiter Required Skills: ${recruiterSkills.join(", ")}
       Job Title: ${jobTitle}
       
       Provide a JSON response with:
       1. overall_score: A number from 0-100 representing overall compatibility
       2. strengths: Array of key strengths the candidate has for this role
       3. missing_skills: Array of critical skills the candidate is missing
-      4. explanation: A brief explanation (max 2 sentences) of why this is a good or bad match
+      4. explanation: A brief explanation (max 2 sentences) of why this is a good or bad match. Address the candidate directly using second-person pronouns ("you", "your").
       
       Return ONLY valid JSON, no additional text.
     `;
@@ -359,9 +359,6 @@ const find_recruiter = asyncHandler(async (req, res) => {
   });
 
   const topRecruiters = scoredRecruiters.slice(0, AI_RANKING_LIMIT);
-
-  // Scored concurrently: sequential Gemini calls made this endpoint take
-  // 10-60s. A failed call leaves aiScore null and the card still renders.
   await Promise.all(
     topRecruiters.map(async (recruiter) => {
       const aiResult = await getAICompatibilityScore(
