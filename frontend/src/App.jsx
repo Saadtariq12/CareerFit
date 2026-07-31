@@ -15,6 +15,7 @@ import CandidateDashboard from "./pages/CandidateDashboard";
 import JobResultsPage from "./pages/JobResultsPage";
 import HRDashboard from "./pages/HRDashboard";
 import HRMatchesPage from "./pages/HRMatchesPage";
+import HRJobsPage from "./pages/HRJobsPage";
 
 // The landing, auth and callback screens carry their own layout; the signed-in
 // app gets the shared chrome.
@@ -79,6 +80,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute requiredRole="recruiter">
               <HRMatchesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/hr/jobs"
+          element={
+            <ProtectedRoute requiredRole="recruiter">
+              <HRJobsPage />
             </ProtectedRoute>
           }
         />

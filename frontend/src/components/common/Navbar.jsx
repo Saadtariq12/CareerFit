@@ -28,6 +28,7 @@ export default function Navbar() {
         ? [
             { to: "/hr", label: "Post a role" },
             { to: "/hr/matches", label: "Shortlist" },
+            { to: "/hr/jobs", label: "My Jobs" },
           ]
         : [];
 

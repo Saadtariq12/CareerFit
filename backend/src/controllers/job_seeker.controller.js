@@ -16,6 +16,7 @@ import {
   calculateSkillMatch,
   calculateMatchPercentage
 } from "../utils/skillNormalizer.js";
+import { ACTIVE_RECRUITER_JOB_STATUSES } from "../utils/recruiterJob.js";
 import { calculateATSScore } from "../utils/atsCalculator.js";
 import { generateContent, embedContent } from "../utils/gemini.js";
 dotenv.config();
@@ -287,8 +288,11 @@ const find_recruiter = asyncHandler(async (req, res) => {
   const potentialMatches = await recruiter.aggregate([
     {
       $match: {
-        status: "active",
-        createdAt: { $gte: twoMonthsAgo },
+        status: { $in: ACTIVE_RECRUITER_JOB_STATUSES },
+        $or: [
+          { createdAt: { $gte: twoMonthsAgo } },
+          { updatedAt: { $gte: twoMonthsAgo } }
+        ],
         skills_req: { $in: normalizedCandidateSkills }
       }
     },
@@ -308,7 +312,7 @@ const find_recruiter = asyncHandler(async (req, res) => {
   ]);
 
   if (!potentialMatches || potentialMatches.length === 0) {
-    throw new APIError(404, "No matching recruiters found within the last 2 months.");
+    throw new APIError(404, "No matching recruiters found for your skills right now.");
   }
 
   const scoredRecruiters = [];

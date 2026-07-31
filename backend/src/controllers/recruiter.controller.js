@@ -1,11 +1,15 @@
 import { job_seeker } from "../models/job_seeker.model.js";
 import { recruiter } from "../models/recruiter.model.js";
-import { User } from "../models/user.model.js";
 import { APIError } from "../utils/APIerror.js";
 import { APIresponse } from "../utils/APIresponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { normalizeSkillsArray, calculateSkillMatch } from "../utils/skillNormalizer.js";
 import { generateContent, embedContent } from "../utils/gemini.js";
+import {
+  RECRUITER_JOB_STATUS,
+  RECRUITER_JOB_STATUS_VALUES,
+  toRecruiterJobResponse,
+} from "../utils/recruiterJob.js";
 import {
   calculateFinalScore,
   getRecommendation,
@@ -61,178 +65,339 @@ async function getAICandidateRanking(candidateSkills, recruiterSkills, jobTitle,
   }
 }
 
+function buildRecruiterJobPayload(body) {
+  const companyName =
+    typeof body.company_name === "string" ? body.company_name.trim() : "";
+  const jobTitle =
+    typeof body.job_title === "string" ? body.job_title.trim() : "";
+  const experienceRequired =
+    typeof body.experience_required === "string"
+      ? body.experience_required.trim()
+      : "";
+  const jobDescription =
+    typeof body.job_description === "string"
+      ? body.job_description.trim()
+      : "";
 
-const search_employees = asyncHandler(async (req, res) => {
-  const { skills_req, company_name, job_title, experience_required, job_description } = req.body;
-  if (!skills_req || !Array.isArray(skills_req) || skills_req.length === 0) {
+  if (!body.skills_req || !Array.isArray(body.skills_req) || body.skills_req.length === 0) {
     throw new APIError(
       400,
       "Please provide required skills for this job opening.",
     );
   }
 
-  if (!company_name || !job_title) {
+  if (!companyName || !jobTitle) {
     throw new APIError(
       400,
       "Please provide company name and job title for this job opening.",
     );
   }
 
-  const normalizedSkills = normalizeSkillsArray(skills_req); //(node.js, Node.JS => nodejs)
-  const skillsString = normalizedSkills.join(", ");
+  const normalizedSkills = normalizeSkillsArray(body.skills_req);
 
-  const documentVector = await getEmbedding(skillsString, false);
+  if (normalizedSkills.length === 0) {
+    throw new APIError(
+      400,
+      "Please provide at least one valid required skill for this job opening.",
+    );
+  }
 
-  const newJob = await recruiter
-    .create({
-      user_id: req.user._id,
-      company_name: company_name,
-      job_title: job_title,
-      skills_req: normalizedSkills, 
-      requirements_vector: documentVector,
-      ...(experience_required && { experience_required }),
-      ...(job_description && { job_description }),
-    });
-  const jobResponse = newJob.toObject();
-  delete jobResponse.requirements_vector;
-
-  const potentialCandidates = await job_seeker.aggregate([
-    {
-      $match: {
-        skills: { $in: normalizedSkills }
-      }
+  return {
+    normalizedSkills,
+    jobPayload: {
+      company_name: companyName,
+      job_title: jobTitle,
+      skills_req: normalizedSkills,
+      ...(experienceRequired && { experience_required: experienceRequired }),
+      ...(jobDescription && { job_description: jobDescription }),
     },
-    {
-      $lookup: {
-        from: "users",
-        localField: "user_id",
-        foreignField: "_id",
-        as: "userDetails"
-      }
-    },
-    {
-      $unwind: "$userDetails"
-    }
-  ]);
+  };
+}
 
-  if (!potentialCandidates || potentialCandidates.length === 0) {
-    return res.status(201).json(
-      new APIresponse(
-        201,
-        "Job opening published but no matching candidates found.",
-        {
-          job: jobResponse,
-          message: "No candidates found with matching skills."
-        },
-      ),
-    );
+function mapRecruiterJobError(
+  error,
+  fallbackMessage = "We could not save that job right now. Please try again.",
+) {
+  if (error instanceof APIError) {
+    throw error;
   }
 
-  const scoredCandidates = [];
-
-  for (const candidate of potentialCandidates) {
-    const candidateSkills = candidate.skills || [];
-    
-    const { matchedSkills, missingSkills } = calculateSkillMatch(
-      candidateSkills,
-      normalizedSkills
-    );
-
-    const skillMatchPercentage = calculateSkillMatchPercentage(
-      matchedSkills.length,
-      normalizedSkills.length
-    );
-
-    if (meetsMinimumCriteria(skillMatchPercentage, matchedSkills.length)) {
-      const atsScore = candidate.atsScore || 0;
-      const finalScore = calculateFinalScore(skillMatchPercentage, atsScore);
-      const recommendation = getRecommendation(finalScore);
-
-      scoredCandidates.push({
-        username: candidate.userDetails.username,
-        email: candidate.userDetails.email,
-        skillMatchPercentage: skillMatchPercentage,
-        finalScore: finalScore,
-        recommendation: recommendation,
-        matchedSkills: matchedSkills,
-        missingSkills: missingSkills,
-        atsScore: atsScore,
-        resume: candidate.resume || null,
-        // aiScore: null,
-        // aiExplanation: null,
-        // aiStrengths: null,
-        // aiMissingSkills: null,
-      });
-    }
+  if (error?.name === "ValidationError") {
+    const message =
+      Object.values(error.errors || {})[0]?.message ||
+      "Please review the job details and try again.";
+    throw new APIError(400, message);
   }
 
-  if (scoredCandidates.length === 0) {
-    return res.status(201).json(
-      new APIresponse(
-        201,
-        "Job opening published but no candidates meet minimum criteria.",
-        {
-          job: jobResponse,
-          eligible_candidates: [],
-          message: "No candidates meet the minimum matching criteria (50% match or 4+ skills)."
-        },
-      ),
-    );
+  throw new APIError(
+    500,
+    fallbackMessage,
+  );
+}
+
+async function getOwnedJob(jobId, recruiterId) {
+  if (!jobId || !jobId.match(/^[0-9a-fA-F]{24}$/)) {
+    throw new APIError(400, "Invalid job identifier.");
   }
 
-  scoredCandidates.sort((a, b) => {
-    if (b.finalScore !== a.finalScore) {
-      return b.finalScore - a.finalScore;
-    }
-    if (b.skillMatchPercentage !== a.skillMatchPercentage) {
-      return b.skillMatchPercentage - a.skillMatchPercentage;
-    }
-    return b.atsScore - a.atsScore;
+  const job = await recruiter.findOne({
+    _id: jobId,
+    user_id: recruiterId,
   });
 
-  const topCandidates = scoredCandidates.slice(0, AI_RANKING_LIMIT);
+  if (!job) {
+    throw new APIError(404, "Job not found.");
+  }
 
-  // Scored concurrently: sequential Gemini calls made this endpoint take
-  // 10-60s. A failed call leaves aiScore null and the card still renders.
-  await Promise.all(
-    topCandidates.map(async (candidate) => {
-      const aiResult = await getAICandidateRanking(
-        candidate.matchedSkills.concat(candidate.missingSkills),
-        normalizedSkills,
-        job_title,
-        candidate.atsScore
+  return job;
+}
+
+
+const search_employees = asyncHandler(async (req, res) => {
+  try {
+    const { normalizedSkills, jobPayload } = buildRecruiterJobPayload(req.body);
+    const skillsString = normalizedSkills.join(", ");
+    const documentVector = await getEmbedding(skillsString, false);
+
+    const newJob = await recruiter.create({
+      user_id: req.user._id,
+      ...jobPayload,
+      requirements_vector: documentVector,
+    });
+    const jobResponse = toRecruiterJobResponse(newJob);
+
+    const potentialCandidates = await job_seeker.aggregate([
+      {
+        $match: {
+          skills: { $in: normalizedSkills }
+        }
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "user_id",
+          foreignField: "_id",
+          as: "userDetails"
+        }
+      },
+      {
+        $unwind: "$userDetails"
+      }
+    ]);
+
+    if (!potentialCandidates || potentialCandidates.length === 0) {
+      return res.status(201).json(
+        new APIresponse(
+          201,
+          "Job opening published but no matching candidates found.",
+          {
+            job: jobResponse,
+            message: "No candidates found with matching skills."
+          },
+        ),
+      );
+    }
+
+    const scoredCandidates = [];
+
+    for (const candidate of potentialCandidates) {
+      const candidateSkills = candidate.skills || [];
+    
+      const { matchedSkills, missingSkills } = calculateSkillMatch(
+        candidateSkills,
+        normalizedSkills
       );
 
-      if (aiResult) {
-        candidate.aiScore = aiResult.overall_score;
-        candidate.aiExplanation = aiResult.explanation;
-        candidate.aiStrengths = aiResult.strengths;
-        candidate.aiMissingSkills = aiResult.missing_skills;
+      const skillMatchPercentage = calculateSkillMatchPercentage(
+        matchedSkills.length,
+        normalizedSkills.length
+      );
+
+      if (meetsMinimumCriteria(skillMatchPercentage, matchedSkills.length)) {
+        const atsScore = candidate.atsScore || 0;
+        const finalScore = calculateFinalScore(skillMatchPercentage, atsScore);
+        const recommendation = getRecommendation(finalScore);
+
+        scoredCandidates.push({
+          username: candidate.userDetails.username,
+          email: candidate.userDetails.email,
+          skillMatchPercentage: skillMatchPercentage,
+          finalScore: finalScore,
+          recommendation: recommendation,
+          matchedSkills: matchedSkills,
+          missingSkills: missingSkills,
+          atsScore: atsScore,
+          resume: candidate.resume || null,
+          // aiScore: null,
+          // aiExplanation: null,
+          // aiStrengths: null,
+          // aiMissingSkills: null,
+        });
       }
-    })
-  );
-
-  scoredCandidates.sort((a, b) => {
-    const aRank = a.aiScore ?? a.finalScore;
-    const bRank = b.aiScore ?? b.finalScore;
-    if (bRank !== aRank) {
-      return bRank - aRank;
     }
-    return b.atsScore - a.atsScore;
-  });
 
-  return res.status(201).json(
-    new APIresponse(
-      201,
-      "Job opening published and eligible candidates matched successfully based on skill compatibility and ATS score.",
-      {
-        job: jobResponse,
-        totalMatches: scoredCandidates.length,
-        requiredSkills: normalizedSkills,
-        eligible_candidates: scoredCandidates
-      },
-    ),
-  );
+    if (scoredCandidates.length === 0) {
+      return res.status(201).json(
+        new APIresponse(
+          201,
+          "Job opening published but no candidates meet minimum criteria.",
+          {
+            job: jobResponse,
+            eligible_candidates: [],
+            message: "No candidates meet the minimum matching criteria (50% match or 4+ skills)."
+          },
+        ),
+      );
+    }
+
+    scoredCandidates.sort((a, b) => {
+      if (b.finalScore !== a.finalScore) {
+        return b.finalScore - a.finalScore;
+      }
+      if (b.skillMatchPercentage !== a.skillMatchPercentage) {
+        return b.skillMatchPercentage - a.skillMatchPercentage;
+      }
+      return b.atsScore - a.atsScore;
+    });
+
+    const topCandidates = scoredCandidates.slice(0, AI_RANKING_LIMIT);
+
+    // Scored concurrently: sequential Gemini calls made this endpoint take
+    // 10-60s. A failed call leaves aiScore null and the card still renders.
+    await Promise.all(
+      topCandidates.map(async (candidate) => {
+        const aiResult = await getAICandidateRanking(
+          candidate.matchedSkills.concat(candidate.missingSkills),
+          normalizedSkills,
+          jobPayload.job_title,
+          candidate.atsScore
+        );
+
+        if (aiResult) {
+          candidate.aiScore = aiResult.overall_score;
+          candidate.aiExplanation = aiResult.explanation;
+          candidate.aiStrengths = aiResult.strengths;
+          candidate.aiMissingSkills = aiResult.missing_skills;
+        }
+      })
+    );
+
+    scoredCandidates.sort((a, b) => {
+      const aRank = a.aiScore ?? a.finalScore;
+      const bRank = b.aiScore ?? b.finalScore;
+      if (bRank !== aRank) {
+        return bRank - aRank;
+      }
+      return b.atsScore - a.atsScore;
+    });
+
+    return res.status(201).json(
+      new APIresponse(
+        201,
+        "Job opening published and eligible candidates matched successfully based on skill compatibility and ATS score.",
+        {
+          job: jobResponse,
+          totalMatches: scoredCandidates.length,
+          requiredSkills: normalizedSkills,
+          eligible_candidates: scoredCandidates
+        },
+      ),
+    );
+  } catch (error) {
+    mapRecruiterJobError(error);
+  }
 });
 
-export { search_employees };
+const get_my_jobs = asyncHandler(async (req, res) => {
+  try {
+    const jobs = await recruiter
+      .find({ user_id: req.user._id })
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json(
+      new APIresponse(
+        200,
+        "Recruiter jobs fetched successfully.",
+        {
+          jobs: jobs.map((job) => toRecruiterJobResponse(job)),
+        },
+      ),
+    );
+  } catch (error) {
+    mapRecruiterJobError(
+      error,
+      "We could not load your jobs right now. Please try again.",
+    );
+  }
+});
+
+const update_job = asyncHandler(async (req, res) => {
+  if (Object.prototype.hasOwnProperty.call(req.body, "status")) {
+    throw new APIError(
+      400,
+      "Status must be updated using the dedicated status endpoint.",
+    );
+  }
+
+  try {
+    const job = await getOwnedJob(req.params.id, req.user._id);
+    const { normalizedSkills, jobPayload } = buildRecruiterJobPayload(req.body);
+
+    job.company_name = jobPayload.company_name;
+    job.job_title = jobPayload.job_title;
+    job.skills_req = normalizedSkills;
+    job.experience_required = jobPayload.experience_required;
+    job.job_description = jobPayload.job_description;
+    job.requirements_vector = await getEmbedding(normalizedSkills.join(", "), false);
+
+    await job.save();
+
+    return res.status(200).json(
+      new APIresponse(
+        200,
+        "Job updated successfully.",
+        {
+          job: toRecruiterJobResponse(job),
+        },
+      ),
+    );
+  } catch (error) {
+    mapRecruiterJobError(error);
+  }
+});
+
+const update_job_status = asyncHandler(async (req, res) => {
+  const { status } = req.body;
+
+  if (!RECRUITER_JOB_STATUS_VALUES.includes(status)) {
+    throw new APIError(
+      400,
+      `Invalid status. Allowed values are ${RECRUITER_JOB_STATUS_VALUES.join(" and ")}.`,
+    );
+  }
+
+  try {
+    const job = await getOwnedJob(req.params.id, req.user._id);
+    job.status = status;
+    await job.save();
+
+    const message =
+      status === RECRUITER_JOB_STATUS.CLOSED
+        ? "Job closed successfully."
+        : "Job reopened successfully.";
+
+    return res.status(200).json(
+      new APIresponse(
+        200,
+        message,
+        {
+          job: toRecruiterJobResponse(job),
+        },
+      ),
+    );
+  } catch (error) {
+    mapRecruiterJobError(error);
+  }
+});
+
+export { search_employees, get_my_jobs, update_job, update_job_status };

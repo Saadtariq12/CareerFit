@@ -1,4 +1,10 @@
 import mongoose from "mongoose";
+import {
+  normalizeRecruiterJobStatus,
+  RECRUITER_JOB_STATUS,
+  RECRUITER_JOB_STATUS_VALUES,
+} from "../utils/recruiterJob.js";
+
 const recruiter_schema = mongoose.Schema({
   user_id: {
     type: mongoose.Schema.Types.ObjectId,
@@ -26,8 +32,9 @@ const recruiter_schema = mongoose.Schema({
   ],
   status: {
     type: String,
-    enum: ["active", "not active"],
-    default: "active",
+    enum: RECRUITER_JOB_STATUS_VALUES,
+    default: RECRUITER_JOB_STATUS.ACTIVE,
+    set: normalizeRecruiterJobStatus,
   },
   requirements_vector: {
     type: [Number],

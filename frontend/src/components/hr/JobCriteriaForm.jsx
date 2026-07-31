@@ -1,19 +1,63 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "../common/Button";
 import Input from "../common/Input";
 import { InlineError } from "../common/States";
 
-export default function JobCriteriaForm({ onSubmit, submitting }) {
-  const [form, setForm] = useState({
-    company_name: "",
-    job_title: "",
-    job_description: "",
-    experience_required: "",
-  });
-  const [skills, setSkills] = useState([]);
+const EMPTY_FORM = {
+  company_name: "",
+  job_title: "",
+  job_description: "",
+  experience_required: "",
+};
+
+const buildInitialState = (initialValues = {}) => ({
+  form: {
+    ...EMPTY_FORM,
+    company_name: initialValues.company_name ?? "",
+    job_title: initialValues.job_title ?? "",
+    job_description: initialValues.job_description ?? "",
+    experience_required: initialValues.experience_required ?? "",
+  },
+  skills: Array.isArray(initialValues.skills_req)
+    ? [
+        ...new Set(
+          initialValues.skills_req
+            .filter((skill) => typeof skill === "string")
+            .map((skill) => skill.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      ]
+    : [],
+});
+
+export default function JobCriteriaForm({
+  onSubmit,
+  submitting,
+  initialValues,
+  title = "Post a role",
+  description = "We shortlist candidates who match at least half of the skills you list.",
+  submitLabel = "Find candidates",
+  footerNote = "Scoring the shortlist can take up to a minute.",
+  onCancel,
+  cancelLabel = "Cancel",
+  submitError = "",
+  titleId,
+}) {
+  const initialState = buildInitialState(initialValues);
+  const [form, setForm] = useState(initialState.form);
+  const [skills, setSkills] = useState(initialState.skills);
   const [draft, setDraft] = useState("");
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const nextState = buildInitialState(initialValues);
+    setForm(nextState.form);
+    setSkills(nextState.skills);
+    setDraft("");
+    setErrors({});
+    setError("");
+  }, [initialValues]);
 
   const update = (key) => (e) =>
     setForm((prev) => ({ ...prev, [key]: e.target.value }));
@@ -76,9 +120,11 @@ export default function JobCriteriaForm({ onSubmit, submitting }) {
   return (
     <form onSubmit={handleSubmit} className="card animate-fade-up">
       <header className="border-b border-hairline px-6 py-4">
-        <h2 className="display text-lg">Post a role</h2>
+        <h2 id={titleId} className="display text-lg">
+          {title}
+        </h2>
         <p className="mt-0.5 text-sm text-muted">
-          We shortlist candidates who match at least half of the skills you list.
+          {description}
         </p>
       </header>
 
@@ -158,16 +204,21 @@ export default function JobCriteriaForm({ onSubmit, submitting }) {
           />
         </div>
 
-        <InlineError message={error} />
+        <InlineError message={error || submitError} />
       </div>
 
       <footer className="flex items-center justify-between gap-4 border-t border-hairline px-6 py-4">
-        <p className="text-xs text-muted">
-          Scoring the shortlist can take up to a minute.
-        </p>
-        <Button type="submit" loading={submitting}>
-          Find candidates
-        </Button>
+        <p className="text-xs text-muted">{footerNote}</p>
+        <div className="flex items-center gap-3">
+          {onCancel && (
+            <Button type="button" variant="secondary" onClick={onCancel}>
+              {cancelLabel}
+            </Button>
+          )}
+          <Button type="submit" loading={submitting}>
+            {submitLabel}
+          </Button>
+        </div>
       </footer>
     </form>
   );

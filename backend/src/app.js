@@ -55,6 +55,7 @@ app.use("/findJob", jobSeeker);
 
 import recruiter from "./routers/recruiter.routes.js";
 app.use("/recruit", recruiter);
+// app.use("/recruiter", recruiter);
 
 
 
