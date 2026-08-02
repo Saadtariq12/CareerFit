@@ -13,6 +13,7 @@ import RolePage from "./pages/RolePage";
 // import AuthCallbackPage from "./pages/AuthCallbackPage";
 import CandidateDashboard from "./pages/CandidateDashboard";
 import JobResultsPage from "./pages/JobResultsPage";
+import JobDetailsPage from "./pages/JobDetailsPage";
 import HRDashboard from "./pages/HRDashboard";
 import HRMatchesPage from "./pages/HRMatchesPage";
 import HRJobsPage from "./pages/HRJobsPage";
@@ -63,6 +64,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute requiredRole="job seeker">
               <JobResultsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/candidate/jobs/:jobId"
+          element={
+            <ProtectedRoute requiredRole="job seeker">
+              <JobDetailsPage />
             </ProtectedRoute>
           }
         />

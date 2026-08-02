@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { upload_resume, find_recruiter } from "../controllers/job_seeker.controller.js";
+import { upload_resume, find_recruiter, get_job_by_id } from "../controllers/job_seeker.controller.js";
 import { isJobSeeker, verifyJWT } from "../middlewares/auth.middleware.js";
 import multer from "multer";
 
@@ -22,4 +22,5 @@ const upload = multer({
 const router = Router();
 router.route("/upload").post(verifyJWT, isJobSeeker, upload.single("resume"), upload_resume);
 router.route("/find_recruiter").get(verifyJWT, isJobSeeker, find_recruiter);
+router.route("/job/:jobId").get(verifyJWT, isJobSeeker, get_job_by_id);
 export default router;

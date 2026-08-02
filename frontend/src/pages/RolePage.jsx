@@ -3,7 +3,7 @@ import RoleSelector from "../components/auth/RoleSelector";
 import Loader from "../components/common/Loader";
 import { useAuth } from "../contexts/AuthContext";
 import { dashboardPathFor } from "../routes/ProtectedRoute";
-import logo from "../assets/logo.svg";
+import logo from "../assets/logo.png";
 
 /**
  * Step 2 of signup, and the landing spot for any user whose role is still

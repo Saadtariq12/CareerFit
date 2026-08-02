@@ -3,7 +3,7 @@ import SignupForm from "../components/auth/SignupForm";
 import Loader from "../components/common/Loader";
 import { useAuth } from "../contexts/AuthContext";
 import { dashboardPathFor } from "../routes/ProtectedRoute";
-import logo from "../assets/logo.svg";
+import logo from "../assets/logo.png";
 
 export default function SignupPage() {
   const { user, bootstrapping } = useAuth();

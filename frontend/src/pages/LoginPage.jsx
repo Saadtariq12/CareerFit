@@ -5,7 +5,7 @@ import Loader from "../components/common/Loader";
 import { InlineError } from "../components/common/States";
 import { useAuth } from "../contexts/AuthContext";
 import { dashboardPathFor } from "../routes/ProtectedRoute";
-import logo from "../assets/logo.svg";
+import logo from "../assets/logo.png";
 
 const API_URL = import.meta.env.VITE_API_URL;
 

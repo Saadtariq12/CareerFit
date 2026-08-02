@@ -2,7 +2,7 @@ import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { dashboardPathFor } from "../routes/ProtectedRoute";
 import Loader from "../components/common/Loader";
-import logo from "../assets/logo.svg";
+import logo from "../assets/logo.png";
 
 const API_URL = import.meta.env.VITE_API_URL;
 

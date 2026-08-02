@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { job_seeker } from "../models/job_seeker.model.js";
 import { recruiter } from "../models/recruiter.model.js";
 import { User } from "../models/user.model.js";
@@ -21,7 +22,7 @@ import { calculateATSScore } from "../utils/atsCalculator.js";
 import { generateContent, embedContent } from "../utils/gemini.js";
 dotenv.config();
 
-const AI_RANKING_LIMIT = 4;
+const AI_RANKING_LIMIT = 8;
 
 
 async function getDocumentEmbedding(text) {
@@ -282,16 +283,16 @@ const find_recruiter = asyncHandler(async (req, res) => {
 
   const normalizedCandidateSkills = normalizeSkillsArray(profile.skills); // for removing duplicates(Nodejs, node.js => nodejs)
 
-  const twoMonthsAgo = new Date();
-  twoMonthsAgo.setMonth(twoMonthsAgo.getMonth() - 2);
+  const twoWeeksAgo = new Date();
+  twoWeeksAgo.setDate(twoWeeksAgo.getDate()-14);
 
   const potentialMatches = await recruiter.aggregate([
     {
       $match: {
         status: { $in: ACTIVE_RECRUITER_JOB_STATUSES },
         $or: [
-          { createdAt: { $gte: twoMonthsAgo } },
-          { updatedAt: { $gte: twoMonthsAgo } }
+          { createdAt: { $gte: twoWeeksAgo } },
+          { updatedAt: { $gte: twoWeeksAgo } }
         ],
         skills_req: { $in: normalizedCandidateSkills }
       }
@@ -403,4 +404,86 @@ const find_recruiter = asyncHandler(async (req, res) => {
     );
 });
 
-export {upload_resume, find_recruiter}
+const get_job_by_id = asyncHandler(async (req, res) => {
+  const { jobId } = req.params;
+
+  if (!jobId || !jobId.match(/^[0-9a-fA-F]{24}$/)) {
+    throw new APIError(400, "Invalid job identifier.");
+  }
+
+  const job = await recruiter.aggregate([
+    {
+      $match: { _id: new mongoose.Types.ObjectId(jobId) }
+    },
+    {
+      $lookup: {
+        from: "users",
+        localField: "user_id",
+        foreignField: "_id",
+        as: "userDetails"
+      }
+    },
+    {
+      $unwind: "$userDetails"
+    }
+  ]);
+
+  if (!job || job.length === 0) {
+    throw new APIError(404, "Job not found.");
+  }
+
+  const jobData = job[0];
+  const user = req.user._id;
+  const profile = await job_seeker.findOne({ user_id: user }).select("skills");
+
+  if (!profile || !profile.skills || profile.skills.length === 0) {
+    throw new APIError(404, "Could not find your skills. Please upload a resume first.");
+  }
+
+  const normalizedCandidateSkills = normalizeSkillsArray(profile.skills);
+  const normalizedRecruiterSkills = normalizeSkillsArray(jobData.skills_req);
+
+  const { matchedSkills, missingSkills } = calculateSkillMatch(
+    normalizedCandidateSkills,
+    normalizedRecruiterSkills
+  );
+
+  const matchPercentage = calculateMatchPercentage(
+    matchedSkills.length,
+    normalizedRecruiterSkills.length
+  );
+
+  let aiResult = null;
+  try {
+    aiResult = await getAICompatibilityScore(
+      normalizedCandidateSkills,
+      matchedSkills.concat(missingSkills),
+      jobData.job_title
+    );
+  } catch (error) {
+    // AI scoring failure is not critical; continue without it
+  }
+
+  return res.status(200).json(
+    new APIresponse(
+      200,
+      "Job fetched successfully.",
+      {
+        recruiterId: jobData._id,
+        companyName: jobData.company_name,
+        jobTitle: jobData.job_title,
+        job_description: jobData.job_description,
+        email: jobData.userDetails.email,
+        experience_required: jobData.experience_required,
+        status: jobData.status,
+        matchPercentage: matchPercentage,
+        matchedSkills: matchedSkills,
+        missingSkills: missingSkills,
+        aiExplanation: aiResult?.explanation || null,
+        createdAt: jobData.createdAt,
+      },
+    ),
+  );
+});
+
+export {upload_resume, find_recruiter, get_job_by_id}

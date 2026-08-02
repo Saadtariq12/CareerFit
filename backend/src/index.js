@@ -2,6 +2,7 @@ import dns from "dns";
 import db_connect from "./config/db_connect.js";
 import dotenv from "dotenv";
 import { app } from "./app.js";
+import { startJobNotificationWorker } from "./workers/jobNotification.worker.js";
 
 dotenv.config({
   path: "./.env",
@@ -17,6 +18,7 @@ if (process.env.DNS_SERVERS) {
 
 db_connect()
   .then(() => {
+    startJobNotificationWorker();
     const port = process.env.PORT || 3000;
     app.listen(port, () => {
       console.log(`Server listening on port ${port}`);

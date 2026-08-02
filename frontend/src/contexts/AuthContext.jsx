@@ -132,11 +132,7 @@ export function AuthProvider({ children }) {
 
     setAccessToken(res.data?.data?.accessToken);
     setSessionExpired(false);
-
-    const me = res.data?.data?.user;
-    setUser(me);
-
-    return me;
+    return fetchMe();
   };
 
   const value = useMemo(

@@ -4,17 +4,25 @@ import ResumeUpload from "../components/candidate/ResumeUpload";
 import SkillsList from "../components/candidate/SkillsList";
 import Button from "../components/common/Button";
 import { useToast } from "../components/common/Toast";
+import { useAuth } from "../contexts/AuthContext";
 
 export default function CandidateDashboard() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { refreshUser } = useAuth();
 
   // Held in page state: the API has no "get my profile" endpoint, so the upload
   // response is the only source for this. Re-uploading replaces it.
   const [profile, setProfile] = useState(null);
 
-  const handleUploaded = (data) => {
+  const handleUploaded = async (data) => {
     setProfile(data);
+    try {
+      await refreshUser();
+    } catch {
+      // The uploaded profile data is already in hand, so a failed refresh should
+      // not block the rest of the candidate dashboard from updating.
+    }
     toast("Resume processed. Your skills are below.", "success");
   };
 

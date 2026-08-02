@@ -5,6 +5,7 @@ import { APIresponse } from "../utils/APIresponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { normalizeSkillsArray, calculateSkillMatch } from "../utils/skillNormalizer.js";
 import { generateContent, embedContent } from "../utils/gemini.js";
+import { enqueueJobNotificationProcessing } from "../queues/jobNotification.queue.js";
 import {
   RECRUITER_JOB_STATUS,
   RECRUITER_JOB_STATUS_VALUES,
@@ -164,6 +165,17 @@ const search_employees = asyncHandler(async (req, res) => {
       ...jobPayload,
       requirements_vector: documentVector,
     });
+
+    try {
+      await enqueueJobNotificationProcessing(newJob._id);
+    } catch (queueError) {
+      await recruiter.findByIdAndDelete(newJob._id);
+      throw new APIError(
+        500,
+        "We could not queue job notifications right now. Please try posting the job again.",
+      );
+    }
+
     const jobResponse = toRecruiterJobResponse(newJob);
 
     const potentialCandidates = await job_seeker.aggregate([

@@ -138,7 +138,7 @@ export default function ResumeUpload({ onUploaded }) {
                 Choose PDF
               </Button>
               <Button onClick={handleUpload} disabled={!file}>
-                Upload and extract skills
+                extract skills
               </Button>
             </div>
 

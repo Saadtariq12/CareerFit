@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import { User } from "../models/user.model.js";
+import { job_seeker } from "../models/job_seeker.model.js";
 import { APIError } from "../utils/APIerror.js";
 import { APIresponse } from "../utils/APIresponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -144,9 +145,19 @@ const choose_role = asyncHandler(async (req, res) => {
 });
 
 const getCurrentUser = asyncHandler(async (req, res) => {
+  const safeUser = { ...req.user.toObject() };
+
+  if (safeUser.role === "job seeker") {
+    const candidateProfile = await job_seeker
+      .findOne({ user_id: safeUser._id })
+      .select("_id");
+
+    safeUser.candidateProfileId = candidateProfile?._id ?? null;
+  }
+
   return res
     .status(200)
-    .json(new APIresponse(200, "Current user fetched successfully", req.user));
+    .json(new APIresponse(200, "Current user fetched successfully", safeUser));
 });
 
 const logoutUser = asyncHandler(async (req, res) => {

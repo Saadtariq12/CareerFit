@@ -55,7 +55,9 @@ app.use("/findJob", jobSeeker);
 
 import recruiter from "./routers/recruiter.routes.js";
 app.use("/recruit", recruiter);
-// app.use("/recruiter", recruiter);
+
+import notificationRouter from "./routers/notification.routes.js";
+app.use("/api/notifications", notificationRouter);
 
 
 
@@ -68,15 +70,12 @@ app.use((req, res) => {
   });
 });
 
-// Global error handler. Must stay last: without it, thrown APIErrors fall through
-// to Express's default handler, which replies with an HTML page the frontend
-// cannot parse. Every error leaves here as JSON.
+
 app.use((err, req, res, next) => {
   let statusCode = err.statusCode || 500;
   let message = err.message || "Something went wrong.";
 
-  // Multer rejects (oversized file, non-PDF) arrive without a statusCode and
-  // would otherwise be reported as a server error rather than a bad upload.
+  
   if (err.name === "MulterError" || message === "Only PDF files are allowed") {
     statusCode = 400;
     if (err.code === "LIMIT_FILE_SIZE") {

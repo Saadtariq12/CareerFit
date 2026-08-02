@@ -1,6 +1,7 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
-import logo from "../../assets/logo.svg";
+import logo from "../../assets/logo.png";
+import NotificationBell from "./NotificationBell";
 
 const ROLE_LABEL = {
   "job seeker": "Job seeker",
@@ -62,6 +63,7 @@ export default function Navbar() {
             </nav>
 
             <div className="flex items-center gap-4">
+              <NotificationBell />
               <div className="hidden text-right sm:block">
                 <p className="text-sm leading-tight text-ink">
                   {user.username}
